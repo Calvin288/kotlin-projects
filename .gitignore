@@ -13,6 +13,10 @@ build/
 *.iws
 .vscode/
 
+# IDE build output and runtime data
+bin/
+expenses.txt
+
 # OS
 .DS_Store
 
