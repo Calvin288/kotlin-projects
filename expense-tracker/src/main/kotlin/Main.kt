@@ -1,89 +1,109 @@
 import java.io.File
 
-data class Expense(val amount: Double, val category: Category, val description: String? = null)
+private const val FILE_NAME = "expenses.txt"
 
 enum class Category {
-  FOOD, TRANSPORTATION, ENTERTAINMENT, OTHER
-}
+  FOOD, TRANSPORTATION, ENTERTAINMENT, UTILITIES, OTHER;
 
-fun printMenu() {
-  println("1. Add, 2. List, 3. Total, 4. Quit, 5. Save, 6. Load")
-}
-
-fun save(expenses: List<Expense>) {
-  val text = expenses.joinToString("\n") { "${it.amount},${it.category},${it.description ?: ""}" }
-  File("expenses.txt").writeText(text)
-}
-
-fun load(): List<Expense> {
-  val file = File("expenses.txt")
-  return file.readLines().mapNotNull { line ->
-    val parts = line.split(",")
-    if (parts.size >= 2) {
-      val amount = parts[0].toDoubleOrNull() ?: return@mapNotNull null
-      val category = runCatching { Category.valueOf(parts[1].uppercase()) }.getOrDefault(Category.OTHER)
-      val description = if (parts.size > 2 && parts[2].isNotEmpty()) parts[2] else null
-      Expense(amount, category, description)
-    } else {
-      null
-    }
+  // companion object: lets you call Category.fromInput(...) without an instance
+  companion object {
+    // Safe lookup: never throws, unknown or null input becomes OTHER
+    fun fromInput(text: String?): Category =
+      entries.firstOrNull { it.name.equals(text?.trim(), ignoreCase = true) } ?: OTHER
   }
 }
 
-fun readExpense(): Expense {
-  println("Enter amount:")
-  val amount = readLine()?.toDoubleOrNull() ?: 0.0
-  println("Enter category:")
-  val category: Category = runCatching { Category.valueOf(readLine().orEmpty().uppercase()) }.getOrDefault(Category.OTHER)
-  return Expense(amount, category)
+data class Expense(val name: String, val amount: Double, val category: Category = Category.OTHER)
+
+// Extension function: adds total() to every List<Expense>
+fun List<Expense>.total(): Double = sumOf { it.amount }
+
+fun printMenu() {
+  println("1. Add  2. List  3. Total  4. Quit  5. Save  6. Load")
 }
 
-fun List<Expense>.total(): Double {
-  return this.sumOf { it.amount }
+fun printExpense(expense: Expense) {
+  println("%-15s %8.2f  %s".format(expense.name, expense.amount, expense.category))
+}
+
+fun printExpenses(expenses: List<Expense>) {
+  if (expenses.isEmpty()) {
+    println("No expenses yet.")
+    return
+  }
+  expenses.forEach(::printExpense) // ::printExpense is a function reference
+}
+
+fun saveExpenses(expenses: List<Expense>) {
+  val file = File(FILE_NAME)
+  expenses.joinToString("\n") { "${it.name},${it.amount},${it.category}" }.let { file.writeText(it) }
+}
+
+fun loadExpenses(): List<Expense> {
+  val file = File(FILE_NAME)
+  if (!file.exists()) return emptyList()
+
+  return file.readLines().mapNotNull { line ->
+    val parts = line.split(",")
+    if (parts.size != 3) return@mapNotNull null
+
+    val name = parts[0]
+    val amount = parts[1].toDoubleOrNull() ?: return@mapNotNull null
+    val category = Category.fromInput(parts[2])
+
+    Expense(name, amount, category)
+  }
+}
+
+// Returns null when the input is invalid, so the caller decides what to do
+fun readExpense(): Expense? {
+  println("Enter expense name:")
+  val name = readLine()
+  if (name.isNullOrBlank()) {
+    println("Name cannot be blank.")
+    return null // after this check, Kotlin smart-casts name to String
+  }
+
+  println("Enter expense amount:")
+  val amount = readLine()?.toDoubleOrNull()
+  if (amount == null || amount <= 0) {
+    println("Invalid amount. Please enter a positive number.")
+    return null
+  }
+
+  println("Enter category (${Category.entries.joinToString()}):")
+  val category = Category.fromInput(readLine())
+
+  return Expense(name, amount, category)
 }
 
 fun main() {
-  println("Welcome to Expense Tracker!")
-  val year = 2026
-  println("Tracking expenses for $year")
+  val expenses = mutableListOf<Expense>()
 
-  val menu = mutableListOf<Expense>()
-  var userInput: String?
-  do {
+  while (true) {
     printMenu()
-    userInput = readLine()
-
-    when (userInput) {
-      "1" -> {
-        menu.add(readExpense())
+    when (readLine()) {
+      "1" -> readExpense()?.let { // let runs only when the value is not null
+        expenses.add(it)
         println("Added!")
       }
-      "2" -> {
-        menu.forEach {
-          println(it)
-        }
-      }
-      "3" -> {
-        println(menu.total())
-      }
+      "2" -> printExpenses(expenses)
+      "3" -> println("Total: %.2f".format(expenses.total()))
       "4" -> {
-        println("Goodbye.")
+        println("Goodbye")
+        break
       }
       "5" -> {
-        save(menu)
-        println("Saved!")
+        saveExpenses(expenses)
+        println("Expenses saved to file.")
       }
       "6" -> {
-        val loadedExpenses = load()
-        menu.clear()
-        menu.addAll(loadedExpenses)
-        println("Loaded!")
+        val loadedExpenses = loadExpenses()
+        expenses.clear()
+        expenses.addAll(loadedExpenses)
+        println("Expenses loaded from file.")
       }
-      else -> {
-        println("Unknown option")
-      }
+      else -> println("Invalid option. Please try again.")
     }
-  } while (userInput != null && userInput != "4")
-
-  
+  }
 }
